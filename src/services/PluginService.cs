@@ -600,6 +600,9 @@ public class PluginService : Base, IPluginService
         try
         {
             url = plugin.ReadString(new nint(inputs[0].v.ptr));
+            if (!Uri.TryCreate(url, UriKind.Absolute, out var uri) ||
+                (uri.Scheme != Uri.UriSchemeHttp && uri.Scheme != Uri.UriSchemeHttps))
+                throw new ArgumentException("only http/https URLs are allowed");
             Process.Start(new ProcessStartInfo(url) { UseShellExecute = true });
             WriteMessage($"[plugin] opened browser: {url}");
         }
