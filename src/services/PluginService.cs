@@ -172,29 +172,64 @@ public class PluginService : Base, IPluginService
         var targetDir = Path.Combine(pluginsDirectory, DirectoryNameFor(slug));
         var targetExisted = Directory.Exists(targetDir);
 
+        // Download to a staging folder first, so a plugin that is refused (or fails verification)
+        // never replaces the version that is already installed.
+        var stagingDir = Path.Combine(Path.GetTempPath(), $"pupdate-plugin-{Guid.NewGuid():N}");
+
         try
         {
-            Directory.CreateDirectory(targetDir);
-            WriteMessage($"Downloading {wasmAsset.name} from {release.tag_name}...");
-            HttpHelper.Instance.DownloadFile(wasmAsset.browser_download_url, Path.Combine(targetDir, WASM_FILE), timeout: 300);
-            WriteMessage($"Downloading {jsonAsset.name}...");
-            HttpHelper.Instance.DownloadFile(jsonAsset.browser_download_url, Path.Combine(targetDir, MANIFEST_FILE), timeout: 60);
+            Directory.CreateDirectory(stagingDir);
 
-            var duplicate = FindDuplicateByName(targetDir);
+            var stagedWasm = Path.Combine(stagingDir, WASM_FILE);
+            var stagedJson = Path.Combine(stagingDir, MANIFEST_FILE);
+
+            WriteMessage($"Downloading {wasmAsset.name} from {release.tag_name}...");
+            HttpHelper.Instance.DownloadFile(wasmAsset.browser_download_url, stagedWasm, timeout: 300);
+            WriteMessage($"Downloading {jsonAsset.name}...");
+            HttpHelper.Instance.DownloadFile(jsonAsset.browser_download_url, stagedJson, timeout: 60);
+
+            if (!VerifyDownload(stagedWasm, wasmAsset) || !VerifyDownload(stagedJson, jsonAsset))
+                return false;
+
+            var manifest = TryReadManifest(stagingDir);
+            if (manifest == null || string.IsNullOrWhiteSpace(manifest.Name))
+            {
+                WriteMessage($"Release {release.tag_name} of {slug} has a missing or invalid plugin.json.");
+                return false;
+            }
+
+            var duplicate = FindDuplicateByName(targetDir, manifest.Name);
             if (duplicate != null)
             {
-                if (!targetExisted)
-                    TryDelete(targetDir);
                 WriteMessage($"A plugin named '{duplicate.DisplayName}' is already installed at {duplicate.PluginDirectory}.");
                 WriteMessage("Uninstall that one first if you want to install from this repo.");
                 return false;
             }
+
+            var requestedHosts = manifest.AllowedHosts ?? new List<string>();
+            var approvedHosts = targetExisted ? ReadApprovedHosts(targetDir) : new List<string>();
+            var newHosts = HostsNeedingApproval(approvedHosts, requestedHosts);
+
+            WriteMessage($"Network access requested by {manifest.Name}: {FormatHosts(requestedHosts)}");
+
+            if (newHosts.Count > 0 && !ConfirmHosts(manifest.Name, newHosts, targetExisted))
+            {
+                WriteMessage(targetExisted
+                    ? $"Update of {manifest.Name} to {release.tag_name} skipped: it requests network access you have not approved."
+                    : $"Install of {manifest.Name} cancelled.");
+                return false;
+            }
+
+            Directory.CreateDirectory(targetDir);
+            File.Move(stagedWasm, Path.Combine(targetDir, WASM_FILE), true);
+            File.Move(stagedJson, Path.Combine(targetDir, MANIFEST_FILE), true);
 
             WriteInstallInfo(targetDir, new PluginInstallInfo
             {
                 Repo = slug,
                 ReleaseTag = release.tag_name,
                 InstalledAt = DateTime.UtcNow.ToString("o"),
+                ApprovedHosts = requestedHosts.ToList(),
             });
 
             WriteMessage($"Installed {slug} ({release.tag_name}) to {targetDir}");
@@ -202,9 +237,91 @@ public class PluginService : Base, IPluginService
         }
         catch (Exception ex)
         {
+            if (!targetExisted)
+                TryDelete(targetDir);
             WriteMessage($"Install failed: {ex.Message}");
             return false;
         }
+        finally
+        {
+            TryDelete(stagingDir);
+        }
+    }
+
+    // Decides whether a plugin may use network hosts it has not been approved for. Set by the TUI;
+    // when null the console is used. Arguments: plugin name, hosts to approve, true if this is an update.
+    public static Func<string, IReadOnlyList<string>, bool, bool> HostApprovalHandler;
+
+    /// <summary>Hosts in <paramref name="requested"/> that are not already in <paramref name="approved"/>.</summary>
+    public static List<string> HostsNeedingApproval(IEnumerable<string> approved, IEnumerable<string> requested)
+    {
+        var known = new HashSet<string>(
+            (approved ?? Enumerable.Empty<string>()).Select(h => h?.Trim()).Where(h => !string.IsNullOrEmpty(h)),
+            StringComparer.OrdinalIgnoreCase);
+
+        return (requested ?? Enumerable.Empty<string>())
+            .Select(h => h?.Trim())
+            .Where(h => !string.IsNullOrEmpty(h) && !known.Contains(h))
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .ToList();
+    }
+
+    public static string FormatHosts(IEnumerable<string> hosts)
+    {
+        var list = (hosts ?? Enumerable.Empty<string>()).Where(h => !string.IsNullOrWhiteSpace(h)).ToList();
+
+        return list.Count == 0 ? "none" : string.Join(", ", list);
+    }
+
+    // Hosts already approved for an installed plugin. Installs made before approvals were recorded
+    // fall back to the hosts in the installed plugin.json, so existing users are not re-prompted.
+    private static List<string> ReadApprovedHosts(string dir)
+    {
+        return TryReadInstallInfo(dir)?.ApprovedHosts
+            ?? TryReadManifest(dir)?.AllowedHosts
+            ?? new List<string>();
+    }
+
+    private bool VerifyDownload(string path, Models.Github.Asset asset)
+    {
+        switch (Util.CheckAssetDigest(path, asset.digest))
+        {
+            case Util.DigestResult.Mismatch:
+                WriteMessage($"{asset.name} does not match the checksum published by GitHub. Aborting.");
+                return false;
+
+            case Util.DigestResult.Valid:
+                return true;
+
+            default:
+                WriteMessage($"Warning: no usable checksum published for {asset.name}; download was not verified.");
+                return true;
+        }
+    }
+
+    private bool ConfirmHosts(string pluginName, IReadOnlyList<string> hosts, bool isUpdate)
+    {
+        // Unattended runs cannot ask. A new install was explicitly requested (or is an auto-run
+        // plugin the user already chose), so it proceeds with the hosts logged above. An update
+        // that widens network access is skipped and the installed version is kept.
+        if (ServiceHelper.Unattended)
+            return !isUpdate;
+
+        if (HostApprovalHandler != null)
+            return HostApprovalHandler(pluginName, hosts, isUpdate);
+
+        if (Console.IsInputRedirected)
+            return !isUpdate;
+
+        WriteMessage(isUpdate
+            ? $"This update of {pluginName} requests network access to hosts it was not approved for: {FormatHosts(hosts)}"
+            : $"{pluginName} requests network access to: {FormatHosts(hosts)}");
+        Console.Write("Allow this? [y/N] ");
+
+        var answer = Console.ReadLine()?.Trim();
+
+        return string.Equals(answer, "y", StringComparison.OrdinalIgnoreCase) ||
+               string.Equals(answer, "yes", StringComparison.OrdinalIgnoreCase);
     }
 
     public bool Uninstall(PluginDescriptor descriptor)
@@ -228,9 +345,8 @@ public class PluginService : Base, IPluginService
         }
     }
 
-    private PluginDescriptor FindDuplicateByName(string excludeDir)
+    private PluginDescriptor FindDuplicateByName(string excludeDir, string newName)
     {
-        var newName = TryReadManifest(excludeDir)?.Name;
         if (string.IsNullOrEmpty(newName))
             return null;
 

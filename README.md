@@ -218,7 +218,9 @@ Exact menu labels are built at runtime; see **[MENU.md](MENU.md)** for a current
 
 Pupdate can install and run plugins distributed as GitHub repos. Each plugin is a small program that can drive its own interactive flow inside pupdate. To install ROM packs, configure something on your Pocket, fetch external content, etc. Plugins follow the [pocket-plugin](https://github.com/openfpga-library/pocket-plugin) spec, so the same plugin works in pupdate and Pocket Sync. Several features that used to be built into pupdate are now plugins; see [Features that moved to plugins](#features-that-moved-to-plugins).
 
-A plugin sees your whole SD card (mounted as `pocket/`) and gets a private folder on your computer for its own data. It can only reach the web hosts its `plugin.json` lists.
+A plugin sees your whole SD card (mounted as `pocket/`) and gets a private folder on your computer for its own data. It can only reach the web hosts its `plugin.json` lists (`allowed_hosts`).
+
+**Network access approval.** pupdate shows the hosts a plugin requests when you install it and asks you to approve them. The approved list is saved next to the plugin (`installed.json`). Updates always take the latest release, but an update that asks for **new** hosts beyond what you approved is held until you approve it, and the installed version is kept if you decline. Unattended runs (`-y`, or **Update All** with plugin updates turned on) can't ask, so such an update is skipped with a message and the old version stays installed; run the update from the Plugins menu to review it. A plugin's current hosts are shown in the TUI (**Network access**), before it runs in the classic menu, and in `pupdate plugins --list`. Treat a plugin as code you are trusting: install ones from authors you trust.
 
 ### Installing a plugin
 

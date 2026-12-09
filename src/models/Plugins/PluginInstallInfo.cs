@@ -16,4 +16,11 @@ public class PluginInstallInfo
 
     [JsonProperty("installed_at")]
     public string InstalledAt { get; set; }
+
+    // Network hosts the user approved for this plugin (from its plugin.json allowed_hosts).
+    // Null for installs made before approvals were recorded; the hosts in the installed
+    // plugin.json are used as the baseline instead. An update that requests hosts outside
+    // this list needs fresh approval.
+    [JsonProperty("approved_hosts")]
+    public List<string> ApprovedHosts { get; set; }
 }

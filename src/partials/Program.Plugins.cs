@@ -145,6 +145,8 @@ internal static partial class Program
                 Console.WriteLine(Util.WordWrap(plugin.Description, 80, "    "));
             }
 
+            Console.WriteLine($"    Network access: {PluginService.FormatHosts(plugin.AllowedHosts)}");
+
             Console.WriteLine();
         }
     }
