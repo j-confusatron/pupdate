@@ -14,6 +14,10 @@ namespace Pannella.TUI;
 /// </summary>
 internal static class TuiPrompts
 {
+    /// <summary>Simple informational message with an OK button.</summary>
+    public static void Message(IApplication app, string title, string message)
+        => MessageBox.Query(app, title, message, "OK");
+
     /// <summary>Yes/No confirmation. Returns true only if the user picks Yes.</summary>
     public static bool Confirm(IApplication app, string title, string message)
         => MessageBox.Query(app, title, message, "Yes", "No") == 0;

@@ -2,6 +2,7 @@ using ConsoleTools;
 using Pannella.Helpers;
 using Pannella.Models.Plugins;
 using Pannella.Models.Settings;
+using Pannella.Services;
 
 namespace Pannella;
 
@@ -37,6 +38,7 @@ internal static partial class Program
             var descriptor = plugin;
             menu.Add(PluginMenuLabel(descriptor), () =>
             {
+                Console.WriteLine($"Network access: {PluginService.FormatHosts(descriptor.AllowedHosts)}");
                 ServiceHelper.PluginService.Run(descriptor);
                 Pause();
             });

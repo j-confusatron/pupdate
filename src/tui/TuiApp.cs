@@ -122,6 +122,12 @@ public static class TuiApp
         PluginService.OutputHandler = message => PostStatus(message?.TrimEnd());
         PluginService.ChoiceHandler = TuiPluginPrompts.Choice;
         PluginService.TextHandler = TuiPluginPrompts.Text;
+        PluginService.HostApprovalHandler = (name, hosts, isUpdate) => TuiPrompts.FromBackground(() =>
+            TuiPrompts.Confirm(TuiHost.App, "Plugin Network Access",
+                (isUpdate
+                    ? $"This update of {name} requests network access to hosts it was not approved for:"
+                    : $"{name} requests network access to:") +
+                $"\n\n{PluginService.FormatHosts(hosts)}\n\nAllow this?"));
 
         CoreUpdaterService.InstallPluginPrompt = (coreId, repo) => TuiPrompts.FromBackground(() =>
             TuiPrompts.Confirm(TuiHost.App, "Recommended Plugin",

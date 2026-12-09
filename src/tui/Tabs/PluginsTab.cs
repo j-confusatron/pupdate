@@ -3,6 +3,7 @@ using System.Linq;
 using Pannella.Helpers;
 using Pannella.Models.Plugins;
 using Pannella.Models.Settings;
+using Pannella.Services;
 
 namespace Pannella.TUI;
 
@@ -63,6 +64,8 @@ public sealed class PluginsTab : ActionMenuTab
         {
             ("Run now", () => PluginRunModal.Run(descriptor.DisplayName, () => ServiceHelper.PluginService.Run(descriptor))),
             ($"Run during Update All: {AutoRunState(descriptor)}", () => ConfigureAutoRun(descriptor)),
+            ("Network access", () => TuiPrompts.Message(App, descriptor.DisplayName,
+                $"Network hosts this plugin may contact:\n{PluginService.FormatHosts(descriptor.AllowedHosts)}")),
             ("Check for update", () => CheckForUpdates(descriptor)),
             ("Uninstall", () => UninstallPlugin(descriptor)),
         });
