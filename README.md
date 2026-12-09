@@ -167,7 +167,9 @@ Submenu under **Pocket Setup**.
 
 ### Set GitHub Token
 
-Stores a [personal access token](https://docs.github.com/en/authentication/keeping-your-account-and-data-secure/managing-your-personal-access-tokens) for GitHub API calls (higher rate limits than anonymous requests). The current value is shown when you open this item. You can also set `config.github_token` in `pupdate_settings.json`.
+Stores a [personal access token](https://docs.github.com/en/authentication/keeping-your-account-and-data-secure/managing-your-personal-access-tokens) for GitHub API calls (higher rate limits than anonymous requests). Only whether a token is set is shown, never the value. You can also set `config.github_token` in `pupdate_settings.json`.
+
+pupdate only needs the token to avoid rate limits, so create a [fine-grained personal access token](https://github.com/settings/personal-access-tokens/new) with **no permissions** and public-repository access only. The token is saved **unencrypted** in `pupdate_settings.json`, so anyone who can read your SD card can read it. See [Where credentials are stored](#where-credentials-are-stored).
 
 ### Print openFPGA Category Structure
 
@@ -410,6 +412,16 @@ Some items need login. Add to `pupdate_settings.json`:
   }
 }
 ```
+
+Use a **dedicated archive.org account** that you don't use anywhere else, with a password you don't reuse. The password is stored unencrypted (see below).
+
+### Where credentials are stored
+
+`config.github_token` and `credentials.internet_archive` are written as plain text to `pupdate_settings.json`, which normally lives on the Pocket's SD card. pupdate does not encrypt them: the card moves between machines and is usually exFAT/FAT32 (no file permissions), so a key stored alongside the data would only obscure it. Anyone who can read the card can read these values. To limit the damage:
+
+- Use a fine-grained GitHub token with **no permissions** (pupdate only needs it to avoid rate limits).
+- Use an archive.org account dedicated to pupdate.
+- Don't share the SD card, a backup of it, or `pupdate_settings.json` (for example in a bug report) without removing the `github_token` and `credentials` entries first.
 
 ---
 

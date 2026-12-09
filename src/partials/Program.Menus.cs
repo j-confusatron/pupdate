@@ -340,7 +340,12 @@ internal static partial class Program
             {
                 var config = ServiceHelper.SettingsService.Config;
 
-                Console.WriteLine($"Current GitHub token: {config.github_token}");
+                Console.WriteLine($"GitHub token: {(string.IsNullOrWhiteSpace(config.github_token) ? "(not set)" : "(set)")}");
+                Console.WriteLine();
+                Console.WriteLine("pupdate only uses this token to avoid GitHub API rate limits, so use a");
+                Console.WriteLine("fine-grained personal access token with no permissions or scopes.");
+                Console.WriteLine("It is saved unencrypted in pupdate_settings.json on your SD card.");
+                Console.WriteLine();
 
                 var result = AskYesNoQuestion("Would you like to change your GitHub token?");
 
