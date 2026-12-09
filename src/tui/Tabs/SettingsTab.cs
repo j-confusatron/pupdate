@@ -128,7 +128,7 @@ public sealed class SettingsTab : FrameView
 
         AddGroup("Accounts");
         AddValue(nameof(Config.github_token), "GitHub token",
-            TextEditor("GitHub Token", "Enter your GitHub personal access token (leave blank to clear):",
+            TextEditor("GitHub Token", "Enter a fine-grained GitHub token with no permissions (only used to avoid API rate limits; saved unencrypted in pupdate_settings.json). Leave blank to clear:",
                 input => string.IsNullOrWhiteSpace(input) ? string.Empty : input.Trim(), secret: true),
             SecretDisplay);
 
