@@ -30,6 +30,23 @@ internal static partial class Program
                 {
                     Directory.CreateDirectory(downloadPath);
                     HttpHelper.Instance.DownloadFile(asset.browser_download_url, filename);
+
+                    switch (Util.CheckAssetDigest(filename, asset.digest))
+                    {
+                        case Util.DigestResult.Mismatch:
+                            File.Delete(filename);
+                            log("Downloaded Game & Watch tools do not match the checksum published by GitHub. Aborting.");
+
+                            return;
+
+                        case Util.DigestResult.Valid:
+                            break;
+
+                        default:
+                            log("Warning: no usable checksum published for the Game & Watch tools; download was not verified.");
+                            break;
+                    }
+
                     ZipHelper.ExtractToDirectory(filename, downloadPath, true);
                 }
 

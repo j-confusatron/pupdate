@@ -42,6 +42,25 @@ internal static partial class Program
 
                     HttpHelper.Instance.DownloadFile(url, saveLocation);
 
+                    string assetName = $"pupdate_{SYSTEM_OS_PLATFORM}.zip";
+                    string digest = target.assets?.FirstOrDefault(a => a.name == assetName)?.digest;
+
+                    switch (Util.CheckAssetDigest(saveLocation, digest))
+                    {
+                        case Util.DigestResult.Mismatch:
+                            File.Delete(saveLocation);
+                            Console.WriteLine("Downloaded update does not match the checksum published by GitHub. Update aborted.");
+
+                            return false;
+
+                        case Util.DigestResult.Valid:
+                            break;
+
+                        default:
+                            Console.WriteLine("Warning: no usable checksum published for this release; update was not verified.");
+                            break;
+                    }
+
                     Console.WriteLine("Download complete.");
                     Console.WriteLine(saveLocation);
                     Console.WriteLine("Go to " + target.html_url + " for a change log.");
