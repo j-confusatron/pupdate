@@ -15,7 +15,17 @@ public static class Util
         // ReSharper disable once InconsistentNaming
         CRC32,
         // ReSharper disable once InconsistentNaming
-        MD5
+        MD5,
+        // ReSharper disable once InconsistentNaming
+        SHA256
+    }
+
+    public enum DigestResult
+    {
+        Valid,
+        Missing,
+        Unsupported,
+        Mismatch
     }
 
     public static int CopyDirectory(string sourceDir, string destinationDir, bool recursive, bool overwrite,
@@ -172,6 +182,15 @@ public static class Util
                 break;
             }
 
+            case HashTypes.SHA256:
+            {
+                using var sha256 = SHA256.Create();
+                using var fs = File.OpenRead(filepath);
+
+                hash = Convert.ToHexString(sha256.ComputeHash(fs));
+                break;
+            }
+
             case HashTypes.CRC32:
             default:
             {
@@ -195,6 +214,26 @@ public static class Util
         }
 
         return hash.Equals(checksum, StringComparison.CurrentCultureIgnoreCase);
+    }
+
+    /// <summary>
+    /// Checks a downloaded file against the "sha256:&lt;hex&gt;" digest GitHub reports for a release asset.
+    /// This catches a swapped or corrupted file; it cannot detect a compromised release, because the digest
+    /// comes from the same account that publishes the asset.
+    /// </summary>
+    public static DigestResult CheckAssetDigest(string filepath, string digest)
+    {
+        if (string.IsNullOrWhiteSpace(digest))
+            return DigestResult.Missing;
+
+        const string prefix = "sha256:";
+
+        if (!digest.StartsWith(prefix, StringComparison.OrdinalIgnoreCase))
+            return DigestResult.Unsupported;
+
+        return CompareChecksum(filepath, digest[prefix.Length..], HashTypes.SHA256)
+            ? DigestResult.Valid
+            : DigestResult.Mismatch;
     }
 
     public static string WordWrap(string line, int width, string padding = "")
